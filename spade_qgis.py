@@ -32,8 +32,9 @@ from qgis.PyQt.QtWidgets import QAction, QWidget
 
 # Import the code for the DockWidget
 from .spade_qgis_dockwidget import SpadeQGISDockWidget
-
 from .spade_data import get_reference_codes
+from .spade_data import get_ecoregion_layer
+from .spade_map_tool import SpadeReferenceMapTool
 
 
 class SpadeQGIS:
@@ -73,6 +74,8 @@ class SpadeQGIS:
         self.toolbar.setObjectName("SpadeQGIS")
         self.pluginIsActive = False
         self.dockwidget: SpadeQGISDockWidget | None = None
+        self.referenceMapTool = None
+        self.previousMapTool = None
 
     def tr(self, message: str) -> str:
         """Get the translation for a string using Qt translation API.
@@ -204,6 +207,56 @@ class SpadeQGIS:
         # after the plugin is unloaded.
         del self.toolbar
 
+    def activateReferenceSelection(self):
+        """Activate map-based reference selection."""
+
+        try:
+            eco = get_ecoregion_layer()
+
+        except RuntimeError as error:
+            self.dockwidget.statusLabel.setText(str(error))
+            return
+
+        canvas = self.iface.mapCanvas()
+
+        self.previousMapTool = canvas.mapTool()
+
+        self.referenceMapTool = SpadeReferenceMapTool(canvas, eco)
+
+        self.referenceMapTool.referenceSelected.connect(self.onReferenceSelected)
+
+        canvas.setMapTool(self.referenceMapTool)
+
+        self.dockwidget.statusLabel.setText("Click an ecoregion on the map.")
+
+    def onReferenceSelected(self, code):
+        """Update the reference and refresh similarity."""
+
+        if self.dockwidget is None:
+            return
+
+        index = self.dockwidget.referenceComboBox.findText(code)
+
+        if index < 0:
+            self.dockwidget.statusLabel.setText(f"Ecoregion {code} is unavailable.")
+            return
+
+        self.dockwidget.referenceComboBox.setCurrentIndex(index)
+
+        # Restore the previous QGIS map tool.
+        canvas = self.iface.mapCanvas()
+
+        if self.previousMapTool is not None:
+            canvas.setMapTool(self.previousMapTool)
+        else:
+            canvas.unsetMapTool(self.referenceMapTool)
+
+        self.previousMapTool = None
+        self.referenceMapTool = None
+
+        # Apply similarity using the current weights.
+        self.dockwidget.onApplyClicked()
+
     def run(self) -> None:
         """Show the plugin's dock widget.
 
@@ -223,6 +276,9 @@ class SpadeQGIS:
             if self.dockwidget is None:
                 # Create the dockwidget (after translation) and keep reference
                 self.dockwidget = SpadeQGISDockWidget()
+                self.dockwidget.selectMapButton.clicked.connect(
+                    self.activateReferenceSelection
+                )
             try:
                 codes = get_reference_codes()
 
@@ -238,3 +294,20 @@ class SpadeQGIS:
             area = Qt.DockWidgetArea.RightDockWidgetArea
             self.iface.addDockWidget(area, self.dockwidget)
             self.dockwidget.show()
+
+    def deactivateReferenceSelection(self):
+        """Restore QGIS's previous map tool."""
+
+        if self.referenceMapTool is None:
+            return
+
+        canvas = self.iface.mapCanvas()
+
+        if canvas.mapTool() is self.referenceMapTool:
+            if self.previousMapTool is not None:
+                canvas.setMapTool(self.previousMapTool)
+            else:
+                canvas.unsetMapTool(self.referenceMapTool)
+
+        self.referenceMapTool = None
+        self.previousMapTool = None

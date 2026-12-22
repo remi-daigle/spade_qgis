@@ -61,6 +61,10 @@ class SpadeQGISDockWidget(QtWidgets.QDockWidget):
 
         reference_layout.addWidget(self.referenceComboBox)
 
+        self.selectMapButton = QtWidgets.QPushButton("Select reference from map")
+
+        reference_layout.addWidget(self.selectMapButton)
+
         layout.addWidget(reference_group)
 
         # ---------------------------------
