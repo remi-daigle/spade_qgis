@@ -274,15 +274,20 @@ class SpadeQGIS:
             #    first run of plugin
             #    removed on close (see self.onClosePlugin method)
             if self.dockwidget is None:
-                # Create the dockwidget (after translation) and keep reference
                 self.dockwidget = SpadeQGISDockWidget()
+
                 self.dockwidget.selectMapButton.clicked.connect(
                     self.activateReferenceSelection
                 )
+
             try:
                 codes = get_reference_codes()
 
                 self.dockwidget.populateReferences(codes)
+                self.dockwidget.updateDataVersion()
+
+            except RuntimeError as error:
+                self.dockwidget.statusLabel.setText(str(error))
 
             except RuntimeError as error:
                 self.dockwidget.statusLabel.setText(str(error))

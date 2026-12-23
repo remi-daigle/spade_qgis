@@ -36,40 +36,58 @@ def set_data_directory(directory):
     QgsSettings().setValue(SETTINGS_KEY, str(path))
 
 
-def find_loaded_layer(name):
-    """Find an existing valid QGIS layer."""
+def find_loaded_layer(name, expected_path=None):
+    """Find a valid layer with the expected source file."""
 
     matches = QgsProject.instance().mapLayersByName(name)
 
     for layer in matches:
-        if layer.isValid():
+        if not layer.isValid():
+            continue
+
+        if expected_path is None:
+            return layer
+
+        # QGIS data sources may include provider options
+        # after a pipe character.
+        source = layer.source().split("|", 1)[0]
+
+        try:
+            actual = Path(source).resolve()
+            expected = Path(expected_path).resolve()
+        except (OSError, ValueError):
+            continue
+
+        if actual == expected:
             return layer
 
     return None
 
 
 def load_layer(filename, name, required_fields):
-    """Load a SPADE dataset or reuse an existing layer."""
-
-    existing = find_loaded_layer(name)
-
-    if existing is not None:
-        return existing
+    """Load a SPADE dataset or reuse its matching QGIS layer."""
 
     directory = get_data_directory()
 
     if directory is None:
         raise RuntimeError("SPADE data directory is not configured.")
 
-    path = directory / filename
+    path = (directory / filename).resolve()
 
     if not path.is_file():
         raise RuntimeError(f"Missing SPADE dataset: {path}")
 
-    layer = QgsVectorLayer(str(path), name, "ogr")
+    project = QgsProject.instance()
 
-    if not layer.isValid():
-        raise RuntimeError(f"Could not load SPADE dataset: {path}")
+    existing = find_loaded_layer(name, expected_path=path)
+
+    if existing is not None:
+        layer = existing
+    else:
+        layer = QgsVectorLayer(str(path), name, "ogr")
+
+        if not layer.isValid():
+            raise RuntimeError(f"Could not load SPADE dataset: {path}")
 
     available = {field.name() for field in layer.fields()}
 
@@ -78,7 +96,8 @@ def load_layer(filename, name, required_fields):
     if missing:
         raise RuntimeError(f"Missing fields in {filename}: {sorted(missing)}")
 
-    QgsProject.instance().addMapLayer(layer)
+    if existing is None:
+        project.addMapLayer(layer)
 
     return layer
 
@@ -105,3 +124,19 @@ def get_reference_codes():
     layer = get_ecoregion_layer()
 
     return sorted({str(feature["eco_code"]) for feature in layer.getFeatures()})
+
+
+def get_data_version():
+    """Identify the configured SPADE data version."""
+
+    directory = get_data_directory()
+
+    if directory is None:
+        return None
+
+    name = directory.name
+
+    if name.startswith("v") and name[1:2].isdigit():
+        return name
+
+    return "Local development data"

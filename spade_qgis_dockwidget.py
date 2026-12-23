@@ -137,6 +137,10 @@ class SpadeQGISDockWidget(QtWidgets.QDockWidget):
         # Status
         # ---------------------------------
 
+        self.dataVersionLabel = QtWidgets.QLabel("SPADE data: Not configured")
+
+        layout.addWidget(self.dataVersionLabel)
+
         self.statusLabel = QtWidgets.QLabel("Ready")
 
         self.statusLabel.setWordWrap(True)
@@ -259,7 +263,7 @@ class SpadeQGISDockWidget(QtWidgets.QDockWidget):
             event.accept()
 
     def chooseDataDirectory(self):
-        """Choose and save the local SPADE data directory."""
+        """Choose and configure a local SPADE data directory."""
 
         from .spade_data import (
             set_data_directory,
@@ -278,8 +282,10 @@ class SpadeQGISDockWidget(QtWidgets.QDockWidget):
             set_data_directory(directory)
 
             codes = get_reference_codes()
-
             self.populateReferences(codes)
+
+            # Refresh the label after changing the directory.
+            self.updateDataVersion()
 
             self.statusLabel.setText(f"Loaded {len(codes)} ecoregions.")
 
@@ -314,6 +320,8 @@ class SpadeQGISDockWidget(QtWidgets.QDockWidget):
 
             self.populateReferences(codes)
 
+            self.updateDataVersion()
+
             self.statusLabel.setText(
                 f"SPADE {directory.name}: {len(codes)} ecoregions loaded."
             )
@@ -323,3 +331,17 @@ class SpadeQGISDockWidget(QtWidgets.QDockWidget):
 
         finally:
             self.downloadDataButton.setEnabled(True)
+
+    def updateDataVersion(self):
+        """Update the displayed SPADE data version."""
+
+        from .spade_data import get_data_version
+
+        version = get_data_version()
+
+        if version is None:
+            text = "SPADE data: Not configured"
+        else:
+            text = f"SPADE data: {version}"
+
+        self.dataVersionLabel.setText(text)

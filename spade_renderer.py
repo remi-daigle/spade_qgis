@@ -18,6 +18,7 @@ from qgis.core import (
 )
 
 from qgis.PyQt.QtCore import QVariant
+from .spade_data import get_ecoregion_layer
 
 
 LAYER_NAME = "SPADE Environmental Similarity"
@@ -28,12 +29,7 @@ def render_similarity(reference, scores):
 
     project = QgsProject.instance()
 
-    matches = project.mapLayersByName("spade_ecoregions")
-
-    if not matches:
-        raise RuntimeError("SPADE ecoregions are not loaded.")
-
-    eco = matches[0]
+    eco = get_ecoregion_layer()
 
     # Remove the previous SPADE result layer.
     # This prevents accumulating duplicate layers.
