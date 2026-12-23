@@ -57,6 +57,13 @@ class SpadeQGISDockWidget(QtWidgets.QDockWidget):
 
         reference_layout = QtWidgets.QVBoxLayout(reference_group)
 
+        self.dataDirectoryButton = QtWidgets.QPushButton("Choose SPADE data folder...")
+
+        self.downloadDataButton = QtWidgets.QPushButton("Download SPADE data (v0.1.0)")
+
+        reference_layout.addWidget(self.downloadDataButton)
+
+        reference_layout.addWidget(self.dataDirectoryButton)
         self.referenceComboBox = QtWidgets.QComboBox()
 
         reference_layout.addWidget(self.referenceComboBox)
@@ -124,6 +131,7 @@ class SpadeQGISDockWidget(QtWidgets.QDockWidget):
         button_layout.addWidget(self.resetButton)
 
         layout.addLayout(button_layout)
+        self.dataDirectoryButton.clicked.connect(self.chooseDataDirectory)
 
         # ---------------------------------
         # Status
@@ -144,6 +152,8 @@ class SpadeQGISDockWidget(QtWidgets.QDockWidget):
         self.resetButton.clicked.connect(self.resetWeights)
 
         self.applyButton.clicked.connect(self.onApplyClicked)
+
+        self.downloadDataButton.clicked.connect(self.downloadData)
 
         self.updateWeightTotal()
 
@@ -247,3 +257,69 @@ class SpadeQGISDockWidget(QtWidgets.QDockWidget):
 
         if event is not None:
             event.accept()
+
+    def chooseDataDirectory(self):
+        """Choose and save the local SPADE data directory."""
+
+        from .spade_data import (
+            set_data_directory,
+            get_reference_codes,
+            get_data_directory,
+        )
+
+        directory = QtWidgets.QFileDialog.getExistingDirectory(
+            self, "Select SPADE data folder", str(get_data_directory() or "")
+        )
+
+        if not directory:
+            return
+
+        try:
+            set_data_directory(directory)
+
+            codes = get_reference_codes()
+
+            self.populateReferences(codes)
+
+            self.statusLabel.setText(f"Loaded {len(codes)} ecoregions.")
+
+        except RuntimeError as error:
+            self.statusLabel.setText(str(error))
+
+    def downloadData(self):
+        """Download and configure the published SPADE dataset."""
+
+        from .spade_download import download_spade_data
+
+        from .spade_data import (
+            set_data_directory,
+            get_reference_codes,
+            get_component_layer,
+        )
+
+        self.downloadDataButton.setEnabled(False)
+
+        self.statusLabel.setText("Downloading SPADE data...")
+
+        QtWidgets.QApplication.processEvents()
+
+        try:
+            directory = download_spade_data()
+
+            set_data_directory(directory)
+
+            codes = get_reference_codes()
+
+            get_component_layer()
+
+            self.populateReferences(codes)
+
+            self.statusLabel.setText(
+                f"SPADE {directory.name}: {len(codes)} ecoregions loaded."
+            )
+
+        except Exception as error:
+            self.statusLabel.setText(f"Download failed: {error}")
+
+        finally:
+            self.downloadDataButton.setEnabled(True)

@@ -5,17 +5,13 @@ Combines precomputed environmental similarity components.
 """
 
 from qgis.core import QgsProject
+from .spade_data import get_component_layer
 
 
 def calculate_similarity(reference, weights):
     """Calculate combined similarity for one reference ecoregion."""
 
-    matches = QgsProject.instance().mapLayersByName("spade_similarity_components")
-
-    if not matches:
-        raise RuntimeError("SPADE similarity components are not loaded.")
-
-    layer = matches[0]
+    layer = get_component_layer()
 
     scores = {}
     counts = {}
