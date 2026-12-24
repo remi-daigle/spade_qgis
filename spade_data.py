@@ -11,6 +11,8 @@ SETTINGS_KEY = "SPADE/data_directory"
 ECOREGION_FILE = "spade_ecoregions.gpkg"
 COMPONENT_FILE = "spade_similarity_components.parquet"
 
+COUNTRY_FILE = "spade_ecoregion_countries.parquet"
+
 
 def get_data_directory():
     """Return the configured SPADE data directory."""
@@ -140,3 +142,56 @@ def get_data_version():
         return name
 
     return "Local development data"
+
+
+def get_country_layer():
+    """Return the SPADE ecoregion-country crosswalk."""
+
+    return load_layer(
+        COUNTRY_FILE,
+        "spade_ecoregion_countries",
+        [
+            "eco_code",
+            "country_iso3",
+            "country_name",
+            "overlap_km2",
+            "overlap_pct",
+        ],
+    )
+
+
+def get_countries():
+    """Return sorted country identifiers and names."""
+
+    layer = get_country_layer()
+
+    countries = {}
+
+    for feature in layer.getFeatures():
+        code = str(feature["country_iso3"])
+        name = str(feature["country_name"])
+
+        countries[code] = name
+
+    return sorted(countries.items(), key=lambda x: x[1])
+
+
+def get_ecoregion_countries():
+    """Return country memberships indexed by ecoregion."""
+
+    layer = get_country_layer()
+
+    result = {}
+
+    for feature in layer.getFeatures():
+        eco_code = str(feature["eco_code"])
+
+        result.setdefault(eco_code, []).append(
+            {
+                "iso3": str(feature["country_iso3"]),
+                "name": str(feature["country_name"]),
+                "overlap_pct": float(feature["overlap_pct"]),
+            }
+        )
+
+    return result

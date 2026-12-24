@@ -8,9 +8,12 @@ License: GPL-2.0-or-later
 """
 
 from qgis.PyQt import QtGui, QtWidgets
-from qgis.PyQt.QtCore import pyqtSignal
+from qgis.PyQt.QtCore import pyqtSignal, Qt
 from .spade_similarity import calculate_similarity
 from .spade_renderer import render_similarity
+from .spade_download import VERSION
+import csv
+import io
 
 
 class SpadeQGISDockWidget(QtWidgets.QDockWidget):
@@ -21,49 +24,60 @@ class SpadeQGISDockWidget(QtWidgets.QDockWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
 
+        # Cache the latest calculated similarity scores.
+        self.currentScores = None
+
         self.setWindowTitle("SPADE")
 
+        self.setFeatures(
+            QtWidgets.QDockWidget.DockWidgetFeature.DockWidgetClosable
+            | QtWidgets.QDockWidget.DockWidgetFeature.DockWidgetMovable
+            | QtWidgets.QDockWidget.DockWidgetFeature.DockWidgetFloatable
+        )
+
+        self.setMinimumWidth(280)
+
+        # =====================================
         # Main container
+        # =====================================
+
         container = QtWidgets.QWidget()
         self.setWidget(container)
 
-        layout = QtWidgets.QVBoxLayout(container)
+        main_layout = QtWidgets.QVBoxLayout(container)
+        main_layout.setContentsMargins(6, 6, 6, 6)
 
-        # ---------------------------------
         # Header
-        # ---------------------------------
-
         title = QtWidgets.QLabel("SPADE Environmental Similarity")
 
         font = title.font()
         font.setBold(True)
-        font.setPointSize(12)
+        font.setPointSize(11)
         title.setFont(font)
 
-        layout.addWidget(title)
+        main_layout.addWidget(title)
 
-        description = QtWidgets.QLabel(
-            "Compare environmental conditions among terrestrial ecoregions."
-        )
+        # =====================================
+        # Tabs
+        # =====================================
 
-        description.setWordWrap(True)
-        layout.addWidget(description)
+        self.tabs = QtWidgets.QTabWidget()
 
-        # ---------------------------------
-        # Reference ecoregion
-        # ---------------------------------
+        main_layout.addWidget(self.tabs, stretch=1)
 
+        # =====================================
+        # TAB 1: SIMILARITY
+        # =====================================
+
+        similarity_tab = QtWidgets.QWidget()
+
+        similarity_layout = QtWidgets.QVBoxLayout(similarity_tab)
+
+        # Reference selection
         reference_group = QtWidgets.QGroupBox("Reference ecoregion")
 
         reference_layout = QtWidgets.QVBoxLayout(reference_group)
 
-        self.dataDirectoryButton = QtWidgets.QPushButton("Choose SPADE data folder...")
-
-        self.downloadDataButton = QtWidgets.QPushButton("Download SPADE data (v0.1.0)")
-
-        reference_layout.addWidget(self.downloadDataButton)
-
-        reference_layout.addWidget(self.dataDirectoryButton)
         self.referenceComboBox = QtWidgets.QComboBox()
 
         reference_layout.addWidget(self.referenceComboBox)
@@ -72,12 +86,37 @@ class SpadeQGISDockWidget(QtWidgets.QDockWidget):
 
         reference_layout.addWidget(self.selectMapButton)
 
-        layout.addWidget(reference_group)
+        # Coordinate-based site selection
+        coordinate_group = QtWidgets.QGroupBox("Locate site by coordinates")
 
-        # ---------------------------------
+        coordinate_layout = QtWidgets.QFormLayout(coordinate_group)
+
+        self.latitudeEdit = QtWidgets.QLineEdit()
+        self.latitudeEdit.setPlaceholderText("44.6820 or 44°40'55.2\"N")
+
+        self.longitudeEdit = QtWidgets.QLineEdit()
+        self.longitudeEdit.setPlaceholderText("-63.6120 or 63°36'43.2\"W")
+
+        coordinate_layout.addRow("Latitude", self.latitudeEdit)
+
+        coordinate_layout.addRow("Longitude", self.longitudeEdit)
+
+        self.locateButton = QtWidgets.QPushButton("Locate site")
+
+        coordinate_layout.addRow(self.locateButton)
+
+        similarity_layout.addWidget(coordinate_group)
+
+        similarity_layout.addWidget(reference_group)
+
+        # =====================================
+        # TAB: WEIGHTS
+        # =====================================
+
+        weights_tab = QtWidgets.QWidget()
+        weights_tab_layout = QtWidgets.QVBoxLayout(weights_tab)
+
         # Environmental weights
-        # ---------------------------------
-
         weights_group = QtWidgets.QGroupBox("Environmental weights")
 
         weights_layout = QtWidgets.QFormLayout(weights_group)
@@ -107,57 +146,186 @@ class SpadeQGISDockWidget(QtWidgets.QDockWidget):
 
             self.weightControls[code] = spin
 
-        layout.addWidget(weights_group)
+        weights_tab_layout.addWidget(weights_group)
 
-        # ---------------------------------
-        # Weight total
-        # ---------------------------------
-
+        # Total weight
         self.totalWeightLabel = QtWidgets.QLabel()
 
-        layout.addWidget(self.totalWeightLabel)
+        weights_tab_layout.addWidget(self.totalWeightLabel)
 
-        # ---------------------------------
-        # Buttons
-        # ---------------------------------
-
-        button_layout = QtWidgets.QHBoxLayout()
-
+        # Apply and Reset
+        # Apply stays on the Similarity tab.
         self.applyButton = QtWidgets.QPushButton("Apply similarity")
 
+        similarity_layout.addWidget(self.applyButton)
+
+        # Reset moves to the Weights tab.
         self.resetButton = QtWidgets.QPushButton("Reset weights")
 
-        button_layout.addWidget(self.applyButton)
-        button_layout.addWidget(self.resetButton)
+        weights_tab_layout.addWidget(self.resetButton)
+        weights_tab_layout.addStretch()
 
-        layout.addLayout(button_layout)
-        self.dataDirectoryButton.clicked.connect(self.chooseDataDirectory)
+        similarity_layout.addStretch()
 
-        # ---------------------------------
-        # Status
-        # ---------------------------------
+        self.tabs.addTab(similarity_tab, "Similarity")
+        self.tabs.addTab(weights_tab, "Weights")
+
+        # =====================================
+        # TAB 2: RESULTS
+        # =====================================
+
+        results_tab = QtWidgets.QWidget()
+
+        results_layout = QtWidgets.QVBoxLayout(results_tab)
+
+        # Minimum similarity
+        similarity_row = QtWidgets.QHBoxLayout()
+
+        similarity_row.addWidget(QtWidgets.QLabel("Minimum similarity"))
+
+        self.similarityThreshold = QtWidgets.QDoubleSpinBox()
+
+        self.similarityThreshold.setRange(0, 100)
+        self.similarityThreshold.setDecimals(0)
+        self.similarityThreshold.setSuffix(" %")
+        self.similarityThreshold.setValue(80)
+
+        similarity_row.addWidget(self.similarityThreshold)
+
+        results_layout.addLayout(similarity_row)
+
+        # Country filter
+        country_row = QtWidgets.QHBoxLayout()
+
+        country_row.addWidget(QtWidgets.QLabel("Country"))
+
+        self.countryComboBox = QtWidgets.QComboBox()
+
+        self.countryComboBox.addItem("All countries", None)
+
+        country_row.addWidget(self.countryComboBox)
+
+        results_layout.addLayout(country_row)
+
+        # Minimum country overlap
+        overlap_row = QtWidgets.QHBoxLayout()
+
+        overlap_row.addWidget(QtWidgets.QLabel("Minimum country overlap"))
+
+        self.countryOverlapThreshold = QtWidgets.QDoubleSpinBox()
+
+        self.countryOverlapThreshold.setRange(0, 100)
+        self.countryOverlapThreshold.setDecimals(1)
+        self.countryOverlapThreshold.setSuffix(" %")
+        self.countryOverlapThreshold.setValue(0)
+
+        overlap_row.addWidget(self.countryOverlapThreshold)
+
+        results_layout.addLayout(overlap_row)
+
+        # Results table
+        self.resultsTable = QtWidgets.QTableWidget()
+
+        self.resultsTable.setColumnCount(3)
+
+        self.resultsTable.setHorizontalHeaderLabels(
+            ["Ecoregion", "Similarity", "Countries"]
+        )
+
+        self.resultsTable.setSortingEnabled(True)
+
+        self.resultsTable.setSelectionBehavior(
+            QtWidgets.QAbstractItemView.SelectionBehavior.SelectRows
+        )
+
+        self.resultsTable.setEditTriggers(
+            QtWidgets.QAbstractItemView.EditTrigger.NoEditTriggers
+        )
+
+        self.resultsTable.setAlternatingRowColors(True)
+
+        self.resultsTable.horizontalHeader().setStretchLastSection(True)
+
+        self.resultsTable.setSizePolicy(
+            QtWidgets.QSizePolicy.Policy.Expanding,
+            QtWidgets.QSizePolicy.Policy.Expanding,
+        )
+
+        results_layout.addWidget(self.resultsTable, stretch=1)
+        self.copyResultsButton = QtWidgets.QPushButton("Copy filtered results")
+
+        results_layout.addWidget(self.copyResultsButton)
+
+        self.tabs.addTab(results_tab, "Results")
+
+        self.resultsTable.setSelectionMode(
+            QtWidgets.QAbstractItemView.SelectionMode.ExtendedSelection
+        )
+
+        self.copyShortcut = QtGui.QShortcut(
+            QtGui.QKeySequence.StandardKey.Copy, self.resultsTable
+        )
+
+        self.copyShortcut.activated.connect(self.copySelectedResults)
+
+        # =====================================
+        # TAB 3: DATA
+        # =====================================
+
+        data_tab = QtWidgets.QWidget()
+
+        data_layout = QtWidgets.QVBoxLayout(data_tab)
 
         self.dataVersionLabel = QtWidgets.QLabel("SPADE data: Not configured")
 
-        layout.addWidget(self.dataVersionLabel)
+        data_layout.addWidget(self.dataVersionLabel)
+
+        self.dataDirectoryButton = QtWidgets.QPushButton("Choose SPADE data folder...")
+
+        data_layout.addWidget(self.dataDirectoryButton)
+
+        self.downloadDataButton = QtWidgets.QPushButton(
+            f"Download SPADE data ({VERSION})"
+        )
+
+        data_layout.addWidget(self.downloadDataButton)
+
+        data_layout.addStretch()
+
+        self.tabs.addTab(data_tab, "Data")
+
+        # =====================================
+        # Status bar
+        # =====================================
 
         self.statusLabel = QtWidgets.QLabel("Ready")
 
         self.statusLabel.setWordWrap(True)
 
-        layout.addWidget(self.statusLabel)
+        main_layout.addWidget(self.statusLabel)
 
-        layout.addStretch()
-
-        # ---------------------------------
+        # =====================================
         # Connections
-        # ---------------------------------
+        # =====================================
 
         self.resetButton.clicked.connect(self.resetWeights)
 
         self.applyButton.clicked.connect(self.onApplyClicked)
 
+        self.dataDirectoryButton.clicked.connect(self.chooseDataDirectory)
+
         self.downloadDataButton.clicked.connect(self.downloadData)
+
+        # Refresh the results table when filters change.
+        self.similarityThreshold.valueChanged.connect(self.refreshResults)
+
+        self.countryComboBox.currentIndexChanged.connect(self.refreshResults)
+
+        self.countryOverlapThreshold.valueChanged.connect(self.refreshResults)
+
+        self.copyResultsButton.clicked.connect(self.copyAllResults)
+
+        self.locateButton.clicked.connect(self.locateSite)
 
         self.updateWeightTotal()
 
@@ -223,8 +391,14 @@ class SpadeQGISDockWidget(QtWidgets.QDockWidget):
 
         try:
             scores = calculate_similarity(reference, weights)
-
             render_similarity(reference, scores)
+
+            # Cache scores for live filtering.
+            self.currentScores = scores
+
+            self.updateResults(scores)
+
+            self.tabs.setCurrentIndex(2)
 
             self.statusLabel.setText(
                 f"Mapped {len(scores)} ecoregions relative to {reference}."
@@ -345,3 +519,206 @@ class SpadeQGISDockWidget(QtWidgets.QDockWidget):
             text = f"SPADE data: {version}"
 
         self.dataVersionLabel.setText(text)
+
+    def populateCountries(self):
+        """Populate the country filter."""
+
+        from .spade_data import get_countries
+
+        previous = self.countryComboBox.currentData()
+
+        self.countryComboBox.clear()
+
+        self.countryComboBox.addItem("All countries", None)
+
+        for code, name in get_countries():
+            self.countryComboBox.addItem(name, code)
+
+        index = self.countryComboBox.findData(previous)
+
+        if index >= 0:
+            self.countryComboBox.setCurrentIndex(index)
+
+    def updateResults(self, scores):
+        """Populate the comparison table using the current filters."""
+
+        from .spade_data import get_ecoregion_countries
+
+        memberships = get_ecoregion_countries()
+
+        min_similarity = self.similarityThreshold.value() / 100
+
+        selected_country = self.countryComboBox.currentData()
+
+        min_overlap = self.countryOverlapThreshold.value()
+
+        rows = []
+
+        for eco_code, similarity in scores.items():
+            if similarity < min_similarity:
+                continue
+
+            eco_countries = memberships.get(eco_code, [])
+
+            if selected_country is not None:
+                matching = [
+                    c
+                    for c in eco_countries
+                    if (
+                        c["iso3"] == selected_country
+                        and c["overlap_pct"] > 0
+                        and c["overlap_pct"] >= min_overlap
+                    )
+                ]
+
+                if not matching:
+                    continue
+
+            country_names = ", ".join(c["name"] for c in eco_countries)
+
+            rows.append((eco_code, similarity, country_names))
+
+        self.resultsTable.setSortingEnabled(False)
+
+        self.resultsTable.setRowCount(len(rows))
+
+        for row_index, (code, similarity, countries) in enumerate(rows):
+            self.resultsTable.setItem(row_index, 0, QtWidgets.QTableWidgetItem(code))
+
+            self.resultsTable.setItem(
+                row_index, 1, QtWidgets.QTableWidgetItem(f"{similarity:.3f}")
+            )
+
+            self.resultsTable.setItem(
+                row_index, 2, QtWidgets.QTableWidgetItem(countries)
+            )
+
+        self.resultsTable.setSortingEnabled(True)
+
+        self.resultsTable.sortItems(1, Qt.SortOrder.DescendingOrder)
+
+        self.statusLabel.setText(f"{len(rows)} matching ecoregions.")
+
+    def refreshResults(self, *args):
+        """Reapply filters with*ut recalculating similarity."""
+        if self.currentScores is None:
+            return
+
+        self.updateResul * s(self.currentScores)
+
+    def tableToTSV(self, selected_only=False):
+        """Convert results to tab-separated text."""
+
+        table = self.resultsTable
+
+        if selected_only:
+            indexes = table.selectedIndexes()
+
+            if not indexes:
+                return ""
+
+            rows = sorted(set(index.row() for index in indexes))
+            columns = sorted(set(index.column() for index in indexes))
+
+        else:
+            rows = range(table.rowCount())
+            columns = range(table.columnCount())
+
+        output = io.StringIO()
+
+        writer = csv.writer(output, delimiter="\t", lineterminator="\n")
+
+        headers = [table.horizontalHeaderItem(col).text() for col in columns]
+
+        writer.writerow(headers)
+
+        for row in rows:
+            values = []
+
+            for col in columns:
+                item = table.item(row, col)
+                values.append(item.text() if item else "")
+
+            writer.writerow(values)
+
+        return output.getvalue()
+
+    def copyAllResults(self):
+        """Copy all filtered results to the clipboard."""
+
+        text = self.tableToTSV(selected_only=False)
+
+        QtWidgets.QApplication.clipboard().setText(text)
+
+        self.statusLabel.setText(f"Copied {self.resultsTable.rowCount()} rows.")
+
+    def copySelectedResults(self):
+        """Copy selected results to the clipboard."""
+
+        text = self.tableToTSV(selected_only=True)
+
+        if not text:
+            return
+
+        QtWidgets.QApplication.clipboard().setText(text)
+
+        self.statusLabel.setText("Selected results copied.")
+
+    def refreshResults(self, *args):
+        """Refresh the table using cached similarity scores."""
+
+        if self.currentScores is None:
+            return
+
+        self.updateResults(self.currentScores)
+
+    def locateSite(self):
+        """Select the ecoregion containing the entered coordinates."""
+
+        from qgis.core import (
+            QgsCoordinateTransform,
+            QgsGeometry,
+            QgsPointXY,
+            QgsProject,
+        )
+
+        from .spade_coordinates import parse_lat_lon
+        from .spade_data import get_ecoregion_layer
+
+        try:
+            lat, lon = parse_lat_lon(
+                self.latitudeEdit.text(), self.longitudeEdit.text()
+            )
+
+            eco = get_ecoregion_layer()
+
+            # Transform WGS84 coordinates into the layer CRS.
+            from qgis.core import QgsCoordinateReferenceSystem
+
+            transform = QgsCoordinateTransform(
+                QgsCoordinateReferenceSystem("EPSG:4326"),
+                eco.crs(),
+                QgsProject.instance(),
+            )
+
+            point = transform.transform(QgsPointXY(lon, lat))
+
+            geometry = QgsGeometry.fromPointXY(point)
+
+            for feature in eco.getFeatures():
+                if feature.geometry().intersects(geometry):
+                    code = str(feature["eco_code"])
+
+                    index = self.referenceComboBox.findText(code)
+
+                    if index >= 0:
+                        self.referenceComboBox.setCurrentIndex(index)
+
+                        self.statusLabel.setText(f"Site is within ecoregion {code}.")
+
+                        return
+
+            self.statusLabel.setText("No SPADE ecoregion contains this location.")
+
+        except (ValueError, RuntimeError) as error:
+            self.statusLabel.setText(str(error))

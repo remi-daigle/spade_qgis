@@ -26,7 +26,7 @@ from pathlib import Path
 
 from qgis.core import QgsSettings
 from qgis.gui import QgisInterface
-from qgis.PyQt.QtCore import QCoreApplication, QLocale, Qt, QTranslator
+from qgis.PyQt.QtCore import QCoreApplication, QLocale, Qt, QTranslator, pyqtSignal
 from qgis.PyQt.QtGui import QIcon
 from qgis.PyQt.QtWidgets import QAction, QWidget
 
@@ -284,6 +284,7 @@ class SpadeQGIS:
                 codes = get_reference_codes()
 
                 self.dockwidget.populateReferences(codes)
+                self.dockwidget.populateCountries()
                 self.dockwidget.updateDataVersion()
 
             except RuntimeError as error:

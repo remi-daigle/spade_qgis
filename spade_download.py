@@ -17,7 +17,7 @@ from qgis.PyQt.QtCore import QStandardPaths
 
 
 REPOSITORY = "remi-daigle/SPADE_data"
-VERSION = "v0.1.0"
+VERSION = "v0.2.0"
 
 ASSET_NAME = f"SPADE_data_{VERSION}.zip"
 
@@ -28,6 +28,7 @@ REQUIRED_FILES = {
     "spade_similarity_components.parquet",
     "spade_environment.parquet",
     "spade_similarity_equal.parquet",
+    "spade_ecoregion_countries.parquet",
 }
 
 
