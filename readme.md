@@ -1,0 +1,281 @@
+# SPADE QGIS
+
+**Environmental similarity explorer for terrestrial ecoregions**
+
+SPADE (Soil and Pesticide Assessment Data Explorer) QGIS is an open-source QGIS plugin for exploring environmental similarity among terrestrial ecoregions in Europe and North America.
+
+It provides an interactive interface for comparing climate and soil conditions using independently acquired environmental datasets
+
+## Features
+
+- Interactive environmental similarity maps
+- Reference ecoregion selection from a dropdown or map
+- Site selection using latitude and longitude coordinates
+- Decimal-degree and degrees-minutes-seconds coordinate entry
+- Five configurable environmental weights
+- Similarity threshold filtering
+- Country-based filtering
+- Minimum country-overlap thresholds
+- Sortable comparison results
+- Copy results directly into Excel
+- Automatic environmental data downloading and local caching
+- Offline use after downloading the data
+
+## Requirements
+
+- **QGIS 4.0 or later**
+- Currently tested with **QGIS 4.0.2 on Windows**
+- Internet connection for the initial data download
+
+No separate R or Python installation is required.
+
+Compatibility with other operating systems has not yet been verified.
+
+## Installation
+
+SPADE is currently distributed directly through GitHub.
+
+### 1. Download the plugin
+
+1. Open the SPADE QGIS repository:
+
+   https://github.com/remi-daigle/SPADE_QGIS
+
+2. Click **Code → Download ZIP**.
+3. Extract the downloaded archive.
+
+### 2. Install into QGIS
+
+Locate the extracted plugin folder containing:
+
+- `__init__.py`
+- `metadata.txt`
+- `spade_qgis.py`
+- `spade_qgis_dockwidget.py`
+
+Copy the entire folder into your QGIS Python plugins directory.
+
+For QGIS 4 on Windows:
+
+```text
+%APPDATA%\QGIS\QGIS4\profiles\default\python\plugins\
+```
+
+The resulting structure should resemble:
+
+```text
+plugins/
+└── spade_qgis/
+    ├── __init__.py
+    ├── metadata.txt
+    ├── spade_qgis.py
+    ├── spade_qgis_dockwidget.py
+    ├── spade_data.py
+    ├── spade_download.py
+    ├── spade_similarity.py
+    ├── spade_renderer.py
+    ├── spade_map_tool.py
+    └── spade_coordinates.py
+```
+
+**Important:** The Python files must be directly inside `spade_qgis`, not inside an additional nested folder.
+
+### 3. Enable the plugin
+
+1. Restart QGIS.
+2. Open **Plugins → Manage and Install Plugins**.
+3. Find and enable **SPADE**.
+4. Click the SPADE toolbar button.
+
+## First-time setup
+
+SPADE downloads its environmental data separately from the plugin.
+
+1. Open SPADE.
+2. Select the **Data** tab.
+3. Click **Download SPADE data (v0.2.0)**.
+4. Wait for the download and extraction to complete.
+5. Confirm that the active dataset version is displayed.
+
+The data are downloaded from:
+
+https://github.com/remi-daigle/SPADE_data/releases
+
+Once downloaded, the data are cached locally and can be used offline.
+
+Advanced users can select an existing SPADE data directory instead.
+
+## Using SPADE
+
+### Select a reference ecoregion
+
+Open the **Similarity** tab.
+
+Choose a reference using:
+
+- The ecoregion dropdown
+- **Select reference from map**
+- Latitude and longitude coordinates
+
+Coordinates are interpreted as WGS84 (EPSG:4326).
+
+Supported formats include:
+
+```text
+Latitude:  44.6820
+Longitude: -63.6120
+```
+
+Or:
+
+```text
+Latitude:  44°40'55.2"N
+Longitude: 63°36'43.2"W
+```
+
+Coordinate selection requires the location to fall within a mapped SPADE ecoregion. Some coastal locations may fall outside the available polygons.
+
+### Adjust environmental weights
+
+Open the **Weights** tab.
+
+SPADE compares five environmental components:
+
+| Component | Default weight |
+|---|---:|
+| Temperature | 20% |
+| Precipitation | 20% |
+| Soil organic carbon | 20% |
+| Soil pH | 20% |
+| Soil texture | 20% |
+
+Weights must total 100%.
+
+Click **Reset weights** to restore equal weighting.
+
+### Generate a similarity map
+
+1. Select a reference ecoregion.
+2. Adjust the weights if desired.
+3. Click **Apply similarity**.
+
+SPADE displays environmental similarity across the available ecoregions.
+
+The reference ecoregion is highlighted on the map.
+
+Similarity scores range from 0 to 1, with larger values indicating greater environmental similarity.
+
+### Filter comparison results
+
+Open the **Results** tab.
+
+Available filters include:
+
+- Minimum similarity, default 80%
+- Country
+- Minimum percentage of the ecoregion overlapping the selected country
+
+Filters update the results table interactively.
+
+Country membership is based on geographic overlap and does not change the underlying environmental similarity calculations.
+
+### Copy results to Excel
+
+Select one or more rows and press **Ctrl+C**.
+
+Alternatively, click **Copy filtered results** to copy the entire filtered table.
+
+Paste into Excel using **Ctrl+V**.
+
+Results are copied as tab-separated values.
+
+## Environmental data
+
+SPADE QGIS uses precomputed environmental similarity products generated by the separate SPADE_data pipeline.
+
+The current dataset is **SPADE Data v0.2.0**.
+
+It includes:
+
+- 170 terrestrial ecoregions
+- Five environmental similarity components
+- 28,900 directed ecoregion comparisons
+- Ecoregion environmental summaries
+- Country-ecoregion geographic overlap information
+
+Environmental inputs include:
+
+- ERA5 climate climatologies for 1991–2020
+- Harmonized World Soil Database v2.2
+- WWF terrestrial ecoregions
+
+The QGIS plugin does not reproduce the environmental extraction or similarity calculations. It combines precomputed component scores using user-selected weights.
+
+For the scientific pipeline, methodology, and data releases, see:
+
+https://github.com/remi-daigle/SPADE_data
+
+## Interpretation and limitations
+
+SPADE similarity is directional.
+
+The similarity of ecoregion A relative to B may differ from the similarity of B relative to A because each reference ecoregion has its own environmental statistics.
+
+The similarity scores describe environmental resemblance. They do not independently establish pesticide exposure, ecological risk, or regulatory equivalence.
+
+Country filtering is based on approximate geographic overlap between ecoregions and country boundaries.
+
+SPADE uses a reconstructed similarity methodology informed by ENASGIPS, but it is not an official ENASGIPS implementation.
+
+## Updating SPADE
+
+To update the plugin:
+
+1. Download the latest plugin version from GitHub.
+2. Close QGIS.
+3. Replace the existing `spade_qgis` plugin folder.
+4. Restart QGIS.
+
+Cached environmental datasets are stored separately from the plugin.
+
+## Troubleshooting
+
+### SPADE does not appear in QGIS
+
+Confirm that:
+
+- The folder is named `spade_qgis`.
+- `metadata.txt` and `__init__.py` are present.
+- The plugin is enabled in QGIS Plugin Manager.
+
+### No reference ecoregions appear
+
+Open the Data tab and download the SPADE dataset or select an existing data directory.
+
+### A coordinate does not identify an ecoregion
+
+Check that:
+
+- Latitude and longitude are entered in the correct fields.
+- Coordinates use WGS84.
+- The location falls within SPADE's mapped ecoregions.
+
+### An error occurs
+
+Open QGIS's **Log Messages** panel and inspect the Python error.
+
+Report reproducible problems through the repository's GitHub Issues page.
+
+## Development
+
+SPADE QGIS is implemented in Python using PyQGIS and PyQt.
+
+The environmental processing pipeline is maintained separately in SPADE_data.
+
+Contributions, bug reports, and suggestions are welcome.
+
+## License
+
+SPADE QGIS is distributed under the GNU General Public License, version 2 or later.
+
+See [LICENSE](LICENSE) for details.

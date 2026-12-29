@@ -42,10 +42,17 @@ SOURCES = \
 PLUGINNAME = spade_qgis
 
 PY_FILES = \
-	__init__.py \
-	spade_qgis.py spade_qgis_dockwidget.py
+    __init__.py \
+    spade_qgis.py \
+    spade_qgis_dockwidget.py \
+    spade_data.py \
+    spade_download.py \
+    spade_similarity.py \
+    spade_renderer.py \
+    spade_map_tool.py \
+    spade_coordinates.py
 
-UI_FILES = spade_qgis_dockwidget_base.ui
+UI_FILES = 
 
 EXTRAS = metadata.txt icon.png
 
@@ -56,7 +63,7 @@ EXTRA_DIRS =
 #	* Mac OS X: ~/Library/Application Support/QGIS/QGIS4/profiles/default/python/plugins
 #	* Windows: %APPDATA%\QGIS\QGIS4\profiles\default\python\plugins
 
-QGISDIR=C:\Users\daigler\AppData\Roaming\QGIS\QGIS4\profiles\default\python\plugins
+QGISDIR ?= $(APPDATA)/QGIS/QGIS4/profiles/default/python/plugins
 
 #################################################
 # Normally you would not need to edit below here
