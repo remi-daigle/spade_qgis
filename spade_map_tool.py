@@ -2,7 +2,13 @@
 SPADE map-based reference ecoregion selection.
 """
 
-from qgis.core import QgsCoordinateTransform, QgsGeometry, QgsPointXY, QgsProject
+from qgis.core import (
+    QgsCoordinateTransform,
+    QgsGeometry,
+    QgsPointXY,
+    QgsProject,
+    QgsCoordinateReferenceSystem,
+)
 
 from qgis.gui import QgsMapToolEmitPoint
 from qgis.PyQt.QtCore import pyqtSignal
@@ -11,7 +17,7 @@ from qgis.PyQt.QtCore import pyqtSignal
 class SpadeReferenceMapTool(QgsMapToolEmitPoint):
     """Identify a SPADE ecoregion by clicking the map."""
 
-    referenceSelected = pyqtSignal(str)
+    referenceSelected = pyqtSignal(str, float, float)
 
     def __init__(self, canvas, ecoregion_layer):
         super().__init__(canvas)
@@ -45,6 +51,14 @@ class SpadeReferenceMapTool(QgsMapToolEmitPoint):
             if feature.geometry().intersects(point_geometry):
                 code = str(feature["eco_code"])
 
-                self.referenceSelected.emit(code)
+                transform_to_wgs84 = QgsCoordinateTransform(
+                    layer.crs(),
+                    QgsCoordinateReferenceSystem("EPSG:4326"),
+                    QgsProject.instance(),
+                )
+
+                wgs84_point = transform_to_wgs84.transform(layer_point)
+
+                self.referenceSelected.emit(code, wgs84_point.x(), wgs84_point.y())
 
                 return

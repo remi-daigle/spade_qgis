@@ -20,6 +20,9 @@ class SpadeQGISDockWidget(QtWidgets.QDockWidget):
     """SPADE environmental similarity interface."""
 
     closingPlugin = pyqtSignal()
+    siteLocated = pyqtSignal(float, float)
+
+    comparisonSelected = pyqtSignal(str)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -315,6 +318,8 @@ class SpadeQGISDockWidget(QtWidgets.QDockWidget):
         self.dataDirectoryButton.clicked.connect(self.chooseDataDirectory)
 
         self.downloadDataButton.clicked.connect(self.downloadData)
+
+        self.resultsTable.itemSelectionChanged.connect(self.onResultSelected)
 
         # Refresh the results table when filters change.
         self.similarityThreshold.valueChanged.connect(self.refreshResults)
@@ -715,6 +720,7 @@ class SpadeQGISDockWidget(QtWidgets.QDockWidget):
                         self.referenceComboBox.setCurrentIndex(index)
 
                         self.statusLabel.setText(f"Site is within ecoregion {code}.")
+                        self.siteLocated.emit(lon, lat)
 
                         return
 
@@ -722,3 +728,17 @@ class SpadeQGISDockWidget(QtWidgets.QDockWidget):
 
         except (ValueError, RuntimeError) as error:
             self.statusLabel.setText(str(error))
+
+    def onResultSelected(self):
+        """Emit the selected comparison ecoregion."""
+
+        rows = self.resultsTable.selectionModel().selectedRows()
+
+        if not rows:
+            return
+
+        row = rows[0].row()
+        item = self.resultsTable.item(row, 0)
+
+        if item is not None:
+            self.comparisonSelected.emit(item.text())

@@ -35,6 +35,7 @@ from .spade_qgis_dockwidget import SpadeQGISDockWidget
 from .spade_data import get_reference_codes
 from .spade_data import get_ecoregion_layer
 from .spade_map_tool import SpadeReferenceMapTool
+from .spade_site_marker import SpadeSiteMarker
 
 
 class SpadeQGIS:
@@ -76,6 +77,7 @@ class SpadeQGIS:
         self.dockwidget: SpadeQGISDockWidget | None = None
         self.referenceMapTool = None
         self.previousMapTool = None
+        self.siteMarker = SpadeSiteMarker(self.iface.mapCanvas())
 
     def tr(self, message: str) -> str:
         """Get the translation for a string using Qt translation API.
@@ -200,6 +202,8 @@ class SpadeQGIS:
         for action in self.actions:
             self.iface.removePluginMenu(self.tr("&SPADE"), action)
             self.iface.removeToolBarIcon(action)
+            self.siteMarker.clear()
+
         # Remove the toolbar. Python owns the toolbar that iface.addToolBar()
         # returned, so deleting our last reference deletes the toolbar and Qt
         # removes it from the main window. If you store the toolbar anywhere
@@ -229,7 +233,7 @@ class SpadeQGIS:
 
         self.dockwidget.statusLabel.setText("Click an ecoregion on the map.")
 
-    def onReferenceSelected(self, code):
+    def onReferenceSelected(self, code, longitude, latitude):
         """Update the reference and refresh similarity."""
 
         if self.dockwidget is None:
@@ -242,6 +246,7 @@ class SpadeQGIS:
             return
 
         self.dockwidget.referenceComboBox.setCurrentIndex(index)
+        self.siteMarker.show(longitude, latitude)
 
         # Restore the previous QGIS map tool.
         canvas = self.iface.mapCanvas()
@@ -280,6 +285,10 @@ class SpadeQGIS:
                     self.activateReferenceSelection
                 )
 
+                self.dockwidget.siteLocated.connect(self.siteMarker.show)
+
+                self.dockwidget.comparisonSelected.connect(self.highlightComparison)
+
             try:
                 codes = get_reference_codes()
 
@@ -317,3 +326,21 @@ class SpadeQGIS:
 
         self.referenceMapTool = None
         self.previousMapTool = None
+
+    def highlightComparison(self, code):
+        """Highlight a selected comparison ecoregion."""
+
+        from qgis.core import QgsFeatureRequest
+
+        from .spade_data import get_ecoregion_layer
+
+        eco = get_ecoregion_layer()
+
+        request = QgsFeatureRequest().setFilterExpression(f"\"eco_code\" = '{code}'")
+
+        ids = [feature.id() for feature in eco.getFeatures(request)]
+
+        eco.selectByIds(ids)
+
+        if ids:
+            self.iface.mapCanvas().refresh()
