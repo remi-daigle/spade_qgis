@@ -1,0 +1,78 @@
+name: Package SPADE QGIS
+
+on:
+  release:
+    types: [published]
+
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to package"
+        required: true
+        default: "v0.2.0"
+
+permissions:
+  contents: write
+
+jobs:
+  package:
+    name: Build QGIS plugin ZIP
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out release source
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.release.tag_name || inputs.tag }}
+
+      - name: Validate plugin files
+        shell: bash
+        run: |
+          required=(
+            __init__.py
+            metadata.txt
+            icon.png
+            spade_qgis.py
+            spade_qgis_dockwidget.py
+            spade_data.py
+            spade_download.py
+            spade_similarity.py
+            spade_renderer.py
+            spade_map_tool.py
+            spade_coordinates.py
+            spade_site_marker.py
+            spade_basemap.py
+          )
+
+          for file in "${required[@]}"; do
+            if [ ! -f "$file" ]; then
+              echo "Missing required file: $file"
+              exit 1
+            fi
+          done
+
+      - name: Build plugin ZIP
+        shell: bash
+        run: |
+          git archive \
+            --format=zip \
+            --prefix=spade_qgis/ \
+            -o spade_qgis.zip \
+            HEAD
+
+      - name: Verify ZIP contents
+        shell: bash
+        run: |
+          unzip -t spade_qgis.zip
+
+          unzip -l spade_qgis.zip
+
+      - name: Upload ZIP to GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+        shell: bash
+        run: |
+          gh release upload "$TAG" spade_qgis.zip \
+            --repo "$GITHUB_REPOSITORY" \
+            --clobber
