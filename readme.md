@@ -33,59 +33,34 @@ Compatibility with other operating systems has not yet been verified.
 
 ## Installation
 
-SPADE is currently distributed directly through GitHub.
+SPADE QGIS is currently distributed through GitHub Releases.
 
-### 1. Download the plugin
+### Requirements
 
-1. Open the SPADE QGIS repository:
+- QGIS 4.0 or later
+- Tested on QGIS 4.0.2 for Windows
+- Internet connection for the initial environmental data download
 
-   https://github.com/remi-daigle/SPADE_QGIS
+### Install SPADE
 
-2. Click **Code → Download ZIP**.
-3. Extract the downloaded archive.
+1. Visit the https://github.com/remi-daigle/SPADE_QGIS/releases.
+2. Download `spade_qgis.zip` from the latest release.
+3. Open QGIS.
+4. Select **Plugins → Manage and Install Plugins**.
+5. Open **Install from ZIP**.
+6. Select the downloaded `spade_qgis.zip`.
+7. Install and enable SPADE.
 
-### 2. Install into QGIS
+### Download environmental data
 
-Locate the extracted plugin folder containing:
+1. Open SPADE.
+2. Select the **Data** tab.
+3. Click **Download SPADE data (v0.2.0)**.
+4. Wait for the download to complete.
 
-- `__init__.py`
-- `metadata.txt`
-- `spade_qgis.py`
-- `spade_qgis_dockwidget.py`
+SPADE caches the environmental datasets locally for offline use.
 
-Copy the entire folder into your QGIS Python plugins directory.
-
-For QGIS 4 on Windows:
-
-```text
-%APPDATA%\QGIS\QGIS4\profiles\default\python\plugins\
-```
-
-The resulting structure should resemble:
-
-```text
-plugins/
-└── spade_qgis/
-    ├── __init__.py
-    ├── metadata.txt
-    ├── spade_qgis.py
-    ├── spade_qgis_dockwidget.py
-    ├── spade_data.py
-    ├── spade_download.py
-    ├── spade_similarity.py
-    ├── spade_renderer.py
-    ├── spade_map_tool.py
-    └── spade_coordinates.py
-```
-
-**Important:** The Python files must be directly inside `spade_qgis`, not inside an additional nested folder.
-
-### 3. Enable the plugin
-
-1. Restart QGIS.
-2. Open **Plugins → Manage and Install Plugins**.
-3. Find and enable **SPADE**.
-4. Click the SPADE toolbar button.
+No separate R or Python installation is required.
 
 ## First-time setup
 
