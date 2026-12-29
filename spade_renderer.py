@@ -124,3 +124,97 @@ def render_similarity(reference, scores):
     project.addMapLayer(result)
 
     return result
+
+
+def filter_similarity_map(matching_codes, enabled=True):
+    """Filter the SPADE similarity map to matching ecoregions."""
+
+    project = QgsProject.instance()
+
+    matches = project.mapLayersByName("SPADE Environmental Similarity")
+
+    if not matches:
+        return
+
+    layer = matches[0]
+
+    if not enabled:
+        layer.setSubsetString("")
+        layer.triggerRepaint()
+        return
+
+    if not matching_codes:
+        layer.setSubsetString('"eco_code" IS NULL')
+        layer.triggerRepaint()
+        return
+
+    # Safely quote ecoregion codes for the filter expression.
+    quoted = ["'" + code.replace("'", "''") + "'" for code in sorted(matching_codes)]
+
+    expression = '"eco_code" IN (' + ", ".join(quoted) + ")"
+
+    layer.setSubsetString(expression)
+    layer.triggerRepaint()
+
+
+"""
+SPADE map display management.
+"""
+
+SIMILARITY_LAYER = "SPADE Environmental Similarity"
+BASEMAP_LAYER = "OpenStreetMap"
+ECOREGION_LAYER = "spade_ecoregions"
+
+
+def get_layer(name):
+    """Find a valid QGIS layer by name."""
+
+    for layer in QgsProject.instance().mapLayersByName(name):
+        if layer.isValid():
+            return layer
+
+    return None
+
+
+def basemap_is_visible():
+    """Check whether the OpenStreetMap basemap is visible."""
+
+    project = QgsProject.instance()
+    layer = get_layer(BASEMAP_LAYER)
+
+    if layer is None:
+        return False
+
+    node = project.layerTreeRoot().findLayer(layer.id())
+
+    return node is not None and node.isVisible()
+
+
+def update_similarity_opacity():
+    """Set similarity opacity according to basemap visibility."""
+
+    layer = get_layer(SIMILARITY_LAYER)
+
+    if layer is None:
+        return
+
+    opacity = 0.7 if basemap_is_visible() else 1.0
+
+    layer.setOpacity(opacity)
+    layer.triggerRepaint()
+
+
+def update_ecoregion_visibility(filter_enabled):
+    """Hide original ecoregions when filtering the similarity map."""
+
+    project = QgsProject.instance()
+
+    layer = get_layer(ECOREGION_LAYER)
+
+    if layer is None:
+        return
+
+    node = project.layerTreeRoot().findLayer(layer.id())
+
+    if node is not None:
+        node.setItemVisibilityChecked(not filter_enabled)

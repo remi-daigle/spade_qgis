@@ -50,7 +50,9 @@ PY_FILES = \
     spade_similarity.py \
     spade_renderer.py \
     spade_map_tool.py \
-    spade_coordinates.py
+    spade_coordinates.py \
+	spade_site_marker.py \
+	spade_basemap.py
 
 UI_FILES = 
 

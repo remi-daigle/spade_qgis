@@ -29,6 +29,7 @@ class SpadeQGISDockWidget(QtWidgets.QDockWidget):
 
         # Cache the latest calculated similarity scores.
         self.currentScores = None
+        self.basemapVisibilityConnected = False
 
         self.setWindowTitle("SPADE")
 
@@ -259,6 +260,12 @@ class SpadeQGISDockWidget(QtWidgets.QDockWidget):
 
         results_layout.addWidget(self.copyResultsButton)
 
+        self.filterMapCheckBox = QtWidgets.QCheckBox(
+            "Show only matching ecoregions on map"
+        )
+
+        results_layout.addWidget(self.filterMapCheckBox)
+
         self.tabs.addTab(results_tab, "Results")
 
         self.resultsTable.setSelectionMode(
@@ -291,6 +298,10 @@ class SpadeQGISDockWidget(QtWidgets.QDockWidget):
             f"Download SPADE data ({VERSION})"
         )
 
+        self.addBasemapButton = QtWidgets.QPushButton("Add OpenStreetMap basemap")
+
+        data_layout.addWidget(self.addBasemapButton)
+
         data_layout.addWidget(self.downloadDataButton)
 
         data_layout.addStretch()
@@ -319,6 +330,8 @@ class SpadeQGISDockWidget(QtWidgets.QDockWidget):
 
         self.downloadDataButton.clicked.connect(self.downloadData)
 
+        self.addBasemapButton.clicked.connect(self.addBasemap)
+
         self.resultsTable.itemSelectionChanged.connect(self.onResultSelected)
 
         # Refresh the results table when filters change.
@@ -327,6 +340,8 @@ class SpadeQGISDockWidget(QtWidgets.QDockWidget):
         self.countryComboBox.currentIndexChanged.connect(self.refreshResults)
 
         self.countryOverlapThreshold.valueChanged.connect(self.refreshResults)
+
+        self.filterMapCheckBox.toggled.connect(self.updateMapFilter)
 
         self.copyResultsButton.clicked.connect(self.copyAllResults)
 
@@ -401,7 +416,7 @@ class SpadeQGISDockWidget(QtWidgets.QDockWidget):
             # Cache scores for live filtering.
             self.currentScores = scores
 
-            self.updateResults(scores)
+            self.updateMapFilter()
 
             self.tabs.setCurrentIndex(2)
 
@@ -545,16 +560,14 @@ class SpadeQGISDockWidget(QtWidgets.QDockWidget):
             self.countryComboBox.setCurrentIndex(index)
 
     def updateResults(self, scores):
-        """Populate the comparison table using the current filters."""
+        """Populate the results table and return matching ecoregion codes."""
 
         from .spade_data import get_ecoregion_countries
 
         memberships = get_ecoregion_countries()
 
-        min_similarity = self.similarityThreshold.value() / 100
-
+        min_similarity = self.similarityThreshold.value() / 100.0
         selected_country = self.countryComboBox.currentData()
-
         min_overlap = self.countryOverlapThreshold.value()
 
         rows = []
@@ -567,35 +580,37 @@ class SpadeQGISDockWidget(QtWidgets.QDockWidget):
 
             if selected_country is not None:
                 matching = [
-                    c
-                    for c in eco_countries
+                    country
+                    for country in eco_countries
                     if (
-                        c["iso3"] == selected_country
-                        and c["overlap_pct"] > 0
-                        and c["overlap_pct"] >= min_overlap
+                        country["iso3"] == selected_country
+                        and country["overlap_pct"] > 0
+                        and country["overlap_pct"] >= min_overlap
                     )
                 ]
 
                 if not matching:
                     continue
 
-            country_names = ", ".join(c["name"] for c in eco_countries)
+            country_names = ", ".join(country["name"] for country in eco_countries)
 
             rows.append((eco_code, similarity, country_names))
 
+        # Populate the table.
         self.resultsTable.setSortingEnabled(False)
-
         self.resultsTable.setRowCount(len(rows))
 
-        for row_index, (code, similarity, countries) in enumerate(rows):
+        for row_index, (code, similarity, country_names) in enumerate(rows):
             self.resultsTable.setItem(row_index, 0, QtWidgets.QTableWidgetItem(code))
 
-            self.resultsTable.setItem(
-                row_index, 1, QtWidgets.QTableWidgetItem(f"{similarity:.3f}")
-            )
+            similarity_item = QtWidgets.QTableWidgetItem()
+
+            similarity_item.setData(Qt.ItemDataRole.DisplayRole, float(similarity))
+
+            self.resultsTable.setItem(row_index, 1, similarity_item)
 
             self.resultsTable.setItem(
-                row_index, 2, QtWidgets.QTableWidgetItem(countries)
+                row_index, 2, QtWidgets.QTableWidgetItem(country_names)
             )
 
         self.resultsTable.setSortingEnabled(True)
@@ -604,12 +619,16 @@ class SpadeQGISDockWidget(QtWidgets.QDockWidget):
 
         self.statusLabel.setText(f"{len(rows)} matching ecoregions.")
 
+        # Return the same ecoregions shown in the table.
+        return {code for code, similarity, country_names in rows}
+
     def refreshResults(self, *args):
-        """Reapply filters with*ut recalculating similarity."""
+        """Refresh the table and map using cached scores."""
+
         if self.currentScores is None:
             return
 
-        self.updateResul * s(self.currentScores)
+        self.updateMapFilter()
 
     def tableToTSV(self, selected_only=False):
         """Convert results to tab-separated text."""
@@ -742,3 +761,70 @@ class SpadeQGISDockWidget(QtWidgets.QDockWidget):
 
         if item is not None:
             self.comparisonSelected.emit(item.text())
+
+    def updateMapFilter(self):
+        """Synchronize the similarity map with the results filters."""
+
+        if self.currentScores is None:
+            return
+
+        from .spade_renderer import filter_similarity_map
+
+        matching_codes = self.updateResults(self.currentScores)
+
+        reference = self.referenceComboBox.currentText()
+
+        matching_codes.add(reference)
+
+        filter_similarity_map(
+            matching_codes, enabled=self.filterMapCheckBox.isChecked()
+        )
+
+        from .spade_renderer import update_ecoregion_visibility
+
+        update_ecoregion_visibility(self.filterMapCheckBox.isChecked())
+
+    def addBasemap(self):
+        """Add an optional basemap."""
+
+        from .spade_basemap import add_osm_basemap
+
+        try:
+            add_osm_basemap()
+            from .spade_renderer import update_similarity_opacity
+
+            update_similarity_opacity()
+
+            self.statusLabel.setText("OpenStreetMap basemap added.")
+
+        except RuntimeError as error:
+            self.statusLabel.setText(str(error))
+
+    def connectBasemapVisibility(self):
+        """Connect the basemap visibility signal."""
+
+        project = QgsProject.instance()
+
+        matches = project.mapLayersByName("OpenStreetMap")
+
+        if not matches:
+            return
+
+        layer = matches[0]
+
+        node = project.layerTreeRoot().findLayer(layer.id())
+
+        if node is None:
+            return
+
+        if not self.basemapVisibilityConnected:
+            node.visibilityChanged.connect(self.onBasemapVisibilityChanged)
+
+            self.basemapVisibilityConnected = True
+
+        update_similarity_opacity()
+
+    def onBasemapVisibilityChanged(self, *args):
+        """Update SPADE opacity when basemap visibility changes."""
+
+        update_similarity_opacity()
